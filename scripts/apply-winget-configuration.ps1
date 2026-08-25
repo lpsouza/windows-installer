@@ -1,7 +1,7 @@
 [CmdletBinding(DefaultParameterSetName = "Default")]
 param(
   [Parameter(Position = 0)]
-  [string]$ConfigurationPath = (Join-Path $PSScriptRoot "..\.config\configuration.winget"),
+  [string]$ConfigurationPath,
 
   [Parameter(ParameterSetName = "Filtered")]
   [Alias("Name", "Id")]
@@ -19,6 +19,11 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+
+if ([string]::IsNullOrWhiteSpace($ConfigurationPath)) {
+  $baseDir = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
+  $ConfigurationPath = Join-Path $baseDir "..\.config\configuration.winget"
+}
 
 function Test-CommandExists {
   param(

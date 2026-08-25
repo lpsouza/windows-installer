@@ -120,6 +120,7 @@ This guide lists all applications available for installation through `.config/co
 | **RDCMan** | `Microsoft.Sysinternals.RDCMan` | `winget` | Remote Desktop Connection Manager |
 | **Flameshot** | `Flameshot.Flameshot` | `winget` | Powerful screenshot and annotation tool |
 | **Logi Options+** | `Logitech.OptionsPlus` | `winget` | Logitech device configuration app |
+| **Rufus** | `Rufus.Rufus` | `winget` | Format and create bootable USB flash drives |
 
 ### Productivity & Networking
 
