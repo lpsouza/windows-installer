@@ -165,8 +165,13 @@ if ([string]::IsNullOrWhiteSpace($downloadTarget)) {
   Write-Host "Downloading $($matchingAsset.name) ($([math]::Round($matchingAsset.size / 1MB, 2)) MB)..." -ForegroundColor Cyan
   $cleanupDownload = $true
 
-  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls13
-  Invoke-WebRequest -Uri $matchingAsset.browser_download_url -OutFile $downloadTarget -Headers $headers -UseBasicParsing
+  $curlCmd = Get-Command curl.exe -ErrorAction SilentlyContinue
+  if ($curlCmd) {
+    & $curlCmd.Source -L -# -o $downloadTarget $matchingAsset.browser_download_url
+  } else {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls13
+    Invoke-WebRequest -Uri $matchingAsset.browser_download_url -OutFile $downloadTarget -Headers $headers -UseBasicParsing
+  }
 } else {
   if (-not (Test-Path -LiteralPath $downloadTarget)) {
     throw "Specified local installer not found: '$downloadTarget'"
@@ -176,8 +181,18 @@ if ([string]::IsNullOrWhiteSpace($downloadTarget)) {
 
 Stop-RunningAnythingLLM
 
-Write-Host "Running silent installer ($downloadTarget /S)..." -ForegroundColor Cyan
-$installProcess = Start-Process -FilePath $downloadTarget -ArgumentList "/S" -Wait -PassThru
+Write-Host "Running silent installer (/S /currentuser)..." -ForegroundColor Cyan
+Write-Host "Unpacking and installing application (typically takes 1-2 minutes)..." -ForegroundColor DarkGray
+$installProcess = Start-Process -FilePath $downloadTarget -ArgumentList "/S", "/currentuser" -PassThru
+
+$stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+while (-not $installProcess.HasExited) {
+  Start-Sleep -Seconds 5
+  if (-not $installProcess.HasExited) {
+    Write-Host "Installing in progress... ($([math]::Round($stopwatch.Elapsed.TotalSeconds))s elapsed)" -ForegroundColor DarkGray
+  }
+}
+$stopwatch.Stop()
 
 if ($installProcess.ExitCode -ne 0) {
   throw "Installer failed with exit code $($installProcess.ExitCode)."
