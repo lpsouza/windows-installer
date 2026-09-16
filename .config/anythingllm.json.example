@@ -1,0 +1,7 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "modelsSourcePath": "$env:USERPROFILE\\Documents\\AI Local Models",
+  "targetStoragePath": "$env:APPDATA\\anythingllm-desktop\\storage\\models\\QNN",
+  "deploymentMethod": "DirectExtract",
+  "cleanExisting": false
+}

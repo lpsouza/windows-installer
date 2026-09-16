@@ -14,7 +14,10 @@ This repository contains PowerShell scripts and WinGet configurations to automat
 - `scripts/apply-winget-configuration.ps1`: Validates/installs `Microsoft.WinGet.DSC` and applies WinGet configuration with support for package filtering and interactive selection.
 - `scripts/enable-remote-desktop.ps1`: Enables Remote Desktop with Network Level Authentication (NLA) and configures the inbound firewall rule.
 - `scripts/windows-firewall.ps1`: Resets firewall rules, enforces default inbound blocking, and configures required inbound rules.
+- `scripts/install-anythingllm.ps1`: Downloads, installs, and updates AnythingLLM Desktop with architecture awareness (ARM64 vs x64).
+- `scripts/configure-anythingllm-models.ps1`: Deploys, normalizes, and validates QNN NPU models for AnythingLLM on Windows ARM64 platforms.
 - `.config/configuration.winget`: WinGet Configuration file containing declarative package definitions.
+- `.config/anythingllm.json.example`: Example configuration for local AI models source paths and QNN deployment options.
 
 ## How to Use
 
@@ -152,3 +155,55 @@ The `scripts/windows-firewall.ps1` script hardens the network layer:
 - Resets firewall policies to factory defaults using `netsh advfirewall reset`.
 - Enforces **Default Inbound Block** (`DefaultInboundAction = Block`) and **Default Outbound Allow** across Domain, Public, and Private profiles.
 - Creates explicit and idempotent inbound rules for **mDNS** (`5353/UDP`) and **Wireless Display** (`WUDFHost.exe`) restricted to the Private profile.
+
+### AnythingLLM & ARM64 QNN Setup
+
+#### 1. Install or Update AnythingLLM Desktop
+
+The `scripts/install-anythingllm.ps1` script detects system architecture (`Arm64` vs `x64`), checks the installed version against GitHub releases, and performs a clean silent installation or in-place upgrade.
+
+```powershell
+# Check for updates without installing
+.\scripts\install-anythingllm.ps1 -CheckOnly
+
+# Install or upgrade to the latest version
+.\scripts\install-anythingllm.ps1
+
+# Force reinstallation even if already up to date
+.\scripts\install-anythingllm.ps1 -Force
+```
+
+#### 2. Configure Local Models Configuration File
+
+Copy the example configuration to create your local unversioned config:
+
+```powershell
+Copy-Item .config\anythingllm.json.example .config\anythingllm.json
+```
+
+Customize paths inside `.config/anythingllm.json`:
+
+```json
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "modelsSourcePath": "$env:USERPROFILE\\Documents\\AI Local Models",
+  "targetStoragePath": "$env:APPDATA\\anythingllm-desktop\\storage\\models\\QNN",
+  "deploymentMethod": "DirectExtract",
+  "cleanExisting": false
+}
+```
+
+#### 3. Deploy QNN Models (Windows ARM64 only)
+
+The `scripts/configure-anythingllm-models.ps1` script validates that the machine is running on ARM64, discovers model archives/folders, normalizes directory layouts (de-nesting where needed), and verifies model weights.
+
+```powershell
+# List discovered source models and existing target models
+.\scripts\configure-anythingllm-models.ps1 -List
+
+# Preview changes without modifying files
+.\scripts\configure-anythingllm-models.ps1 -WhatIf
+
+# Deploy and normalize models
+.\scripts\configure-anythingllm-models.ps1
+```
