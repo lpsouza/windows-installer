@@ -15,9 +15,7 @@ This repository contains PowerShell scripts and WinGet configurations to automat
 - `scripts/enable-remote-desktop.ps1`: Enables Remote Desktop with Network Level Authentication (NLA) and configures the inbound firewall rule.
 - `scripts/windows-firewall.ps1`: Resets firewall rules, enforces default inbound blocking, and configures required inbound rules.
 - `scripts/install-anythingllm.ps1`: Downloads, installs, and updates AnythingLLM Desktop with architecture awareness (ARM64 vs x64).
-- `scripts/configure-anythingllm-models.ps1`: Deploys, imports, and validates Qualcomm GenieX NPU models for AnythingLLM on Windows ARM64 platforms.
 - `.config/configuration.winget`: WinGet Configuration file containing declarative package definitions.
-- `.config/anythingllm.json.example`: Example configuration for local AI models source paths and Qualcomm GenieX NPU settings.
 
 ## How to Use
 
@@ -156,9 +154,7 @@ The `scripts/windows-firewall.ps1` script hardens the network layer:
 - Enforces **Default Inbound Block** (`DefaultInboundAction = Block`) and **Default Outbound Allow** across Domain, Public, and Private profiles.
 - Creates explicit and idempotent inbound rules for **mDNS** (`5353/UDP`) and **Wireless Display** (`WUDFHost.exe`) restricted to the Private profile.
 
-### AnythingLLM & ARM64 Qualcomm GenieX NPU Setup
-
-#### 1. Install or Update AnythingLLM Desktop
+### AnythingLLM Desktop Setup
 
 The `scripts/install-anythingllm.ps1` script detects system architecture (`Arm64` vs `x64`), checks the installed version against GitHub releases, and performs a clean silent installation or in-place upgrade. It requires `curl` (available in Windows or via WinGet `cURL.cURL` / `Microsoft.Coreutils`) for downloads.
 
@@ -173,40 +169,5 @@ The `scripts/install-anythingllm.ps1` script detects system architecture (`Arm64
 .\scripts\install-anythingllm.ps1 -Force
 ```
 
-#### 2. Configure Local Models Configuration File
-
-Copy the example configuration to create your local unversioned config:
-
-```powershell
-Copy-Item .config\anythingllm.json.example .config\anythingllm.json
-```
-
-Customize paths and engine settings inside `.config/anythingllm.json`:
-
-```json
-{
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "engine": "GenieX",
-  "modelsSourcePath": "$env:USERPROFILE\\Documents\\AI Local Models",
-  "genieXPath": "$env:APPDATA\\anythingllm-desktop\\storage\\engines\\geniex\\geniex.exe",
-  "genieXDataDir": "$env:APPDATA\\anythingllm-desktop\\storage\\models\\geniex"
-}
-```
-
-#### 3. Deploy Qualcomm GenieX NPU Models (Windows ARM64 only)
-
-In AnythingLLM v1.16.1+, Qualcomm GenieX is the official native runtime for Snapdragon X Elite NPU hardware acceleration. The `scripts/configure-anythingllm-models.ps1` script validates the ARM64 platform, discovers downloaded model packages (`.zip`), maps them to official Qualcomm model identifiers, and imports them into the GenieX runtime data catalog using `geniex pull --model-hub localfs`.
-
-```powershell
-# List discovered source archives and installed GenieX models
-.\scripts\configure-anythingllm-models.ps1 -List
-
-# Preview imports without making changes
-.\scripts\configure-anythingllm-models.ps1 -WhatIf
-
-# Import and register models into GenieX
-.\scripts\configure-anythingllm-models.ps1
-
-# Force re-importing models already in catalog
-.\scripts\configure-anythingllm-models.ps1 -Force
-```
+> [!NOTE]
+> In AnythingLLM v1.16+, Qualcomm GenieX is the official native NPU execution runtime on Windows ARM64 (Snapdragon X Elite). AI models and NPU execution are managed natively with one click inside the AnythingLLM user interface, or directly via the bundled GenieX CLI (`%APPDATA%\anythingllm-desktop\storage\engines\geniex\geniex.exe`).
