@@ -85,7 +85,7 @@ function Stop-RunningAnythingLLM {
 function Assert-CurlExists {
   $curl = Get-Command -Name "curl.exe" -ErrorAction SilentlyContinue
   if (-not $curl) {
-    throw "curl.exe is not installed or not in PATH. Please install it using winget ('winget install cURL.cURL' or 'winget install Microsoft.Coreutils') and try again."
+    throw "curl.exe is not installed or not in PATH. Please install it using '.\scripts\apply-winget-configuration.ps1 -Package Microsoft.Coreutils' (or 'winget install cURL.cURL') and try again."
   }
   return $curl.Source
 }
