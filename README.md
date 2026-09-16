@@ -160,7 +160,7 @@ The `scripts/windows-firewall.ps1` script hardens the network layer:
 
 #### 1. Install or Update AnythingLLM Desktop
 
-The `scripts/install-anythingllm.ps1` script detects system architecture (`Arm64` vs `x64`), checks the installed version against GitHub releases, and performs a clean silent installation or in-place upgrade.
+The `scripts/install-anythingllm.ps1` script detects system architecture (`Arm64` vs `x64`), checks the installed version against GitHub releases, and performs a clean silent installation or in-place upgrade. It requires `curl` (available in Windows or via WinGet `cURL.cURL` / `Microsoft.Coreutils`) for downloads.
 
 ```powershell
 # Check for updates without installing

@@ -82,6 +82,14 @@ function Stop-RunningAnythingLLM {
   }
 }
 
+function Assert-CurlExists {
+  $curl = Get-Command -Name "curl.exe" -ErrorAction SilentlyContinue
+  if (-not $curl) {
+    throw "curl.exe is not installed or not in PATH. Please install it using winget ('winget install cURL.cURL' or 'winget install Microsoft.Coreutils') and try again."
+  }
+  return $curl.Source
+}
+
 $archInfo = Get-HostArchitecture
 Write-Host "Detected OS Architecture: $($archInfo.Arch)" -ForegroundColor Cyan
 
@@ -161,17 +169,12 @@ $downloadTarget = $InstallerPath
 $cleanupDownload = $false
 
 if ([string]::IsNullOrWhiteSpace($downloadTarget)) {
+  $curlPath = Assert-CurlExists
   $downloadTarget = Join-Path $env:TEMP $matchingAsset.name
-  Write-Host "Downloading $($matchingAsset.name) ($([math]::Round($matchingAsset.size / 1MB, 2)) MB)..." -ForegroundColor Cyan
+  Write-Host "Downloading $($matchingAsset.name) ($([math]::Round($matchingAsset.size / 1MB, 2)) MB) via curl..." -ForegroundColor Cyan
   $cleanupDownload = $true
 
-  $curlCmd = Get-Command curl.exe -ErrorAction SilentlyContinue
-  if ($curlCmd) {
-    & $curlCmd.Source -L -# -o $downloadTarget $matchingAsset.browser_download_url
-  } else {
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls13
-    Invoke-WebRequest -Uri $matchingAsset.browser_download_url -OutFile $downloadTarget -Headers $headers -UseBasicParsing
-  }
+  & $curlPath -L -# -o $downloadTarget $matchingAsset.browser_download_url
 } else {
   if (-not (Test-Path -LiteralPath $downloadTarget)) {
     throw "Specified local installer not found: '$downloadTarget'"
