@@ -1,6 +1,8 @@
 # Local configuration files
-.config/*.local.json
-.config/anythingllm.json
+.config/*.json
+!.config/*.example
+!.config/*.example.json
+.config/*.local.*
 
 # Logs and temporary files
 *.log

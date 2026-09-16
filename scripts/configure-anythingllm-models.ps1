@@ -10,6 +10,10 @@ param(
   [ValidateSet("GenieX", "LegacyQNN", "Auto")]
   [string]$Engine = "Auto",
 
+  [string]$GenieXPath,
+
+  [string]$GenieXDataDir,
+
   [switch]$Force,
 
   [switch]$List
@@ -122,22 +126,54 @@ $scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
 $config = Get-Configuration -ExplicitConfigPath $ConfigurationPath -BaseDir $scriptDir
 
 # 2. Parameter resolution
+$resolvedEngine = if ($Engine -ne "Auto") {
+  $Engine
+} elseif ($config -and $config.PSObject.Properties['engine'] -and -not [string]::IsNullOrWhiteSpace($config.engine)) {
+  $config.engine
+} else {
+  "Auto"
+}
+
 $resolvedSourcePath = if (-not [string]::IsNullOrWhiteSpace($ModelsSourcePath)) {
   $ModelsSourcePath
-} elseif ($config -and $config.PSObject.Properties['modelsSourcePath']) {
+} elseif ($config -and $config.PSObject.Properties['modelsSourcePath'] -and -not [string]::IsNullOrWhiteSpace($config.modelsSourcePath)) {
   $config.modelsSourcePath
 } else {
   Join-Path ([Environment]::GetFolderPath("MyDocuments")) "AI Local Models"
 }
 $resolvedSourcePath = Resolve-EnvString $resolvedSourcePath
 
-$defaultGenieXPath = Join-Path $env:APPDATA "anythingllm-desktop\storage\engines\geniex\geniex.exe"
-$defaultGenieXDataDir = Join-Path $env:APPDATA "anythingllm-desktop\storage\models\geniex"
-$defaultLegacyQNNPath = Join-Path $env:APPDATA "anythingllm-desktop\storage\models\QNN"
+$resolvedGenieXPath = if (-not [string]::IsNullOrWhiteSpace($GenieXPath)) {
+  $GenieXPath
+} elseif ($config -and $config.PSObject.Properties['genieXPath'] -and -not [string]::IsNullOrWhiteSpace($config.genieXPath)) {
+  $config.genieXPath
+} else {
+  Join-Path $env:APPDATA "anythingllm-desktop\storage\engines\geniex\geniex.exe"
+}
+$resolvedGenieXPath = Resolve-EnvString $resolvedGenieXPath
 
-$resolvedEngine = $Engine
+$resolvedGenieXDataDir = if (-not [string]::IsNullOrWhiteSpace($GenieXDataDir)) {
+  $GenieXDataDir
+} elseif ($config -and $config.PSObject.Properties['genieXDataDir'] -and -not [string]::IsNullOrWhiteSpace($config.genieXDataDir)) {
+  $config.genieXDataDir
+} elseif ($config -and $config.PSObject.Properties['targetStoragePath'] -and -not [string]::IsNullOrWhiteSpace($config.targetStoragePath) -and $config.targetStoragePath -notmatch '(?i)storage\\models\\QNN') {
+  $config.targetStoragePath
+} else {
+  Join-Path $env:APPDATA "anythingllm-desktop\storage\models\geniex"
+}
+$resolvedGenieXDataDir = Resolve-EnvString $resolvedGenieXDataDir
+
+$resolvedLegacyQNNPath = if (-not [string]::IsNullOrWhiteSpace($TargetStoragePath)) {
+  $TargetStoragePath
+} elseif ($config -and $config.PSObject.Properties['targetStoragePath'] -and -not [string]::IsNullOrWhiteSpace($config.targetStoragePath)) {
+  $config.targetStoragePath
+} else {
+  Join-Path $env:APPDATA "anythingllm-desktop\storage\models\QNN"
+}
+$resolvedLegacyQNNPath = Resolve-EnvString $resolvedLegacyQNNPath
+
 if ($resolvedEngine -eq "Auto") {
-  if (Test-Path -LiteralPath $defaultGenieXPath) {
+  if (Test-Path -LiteralPath $resolvedGenieXPath) {
     $resolvedEngine = "GenieX"
   } else {
     $resolvedEngine = "LegacyQNN"
@@ -155,14 +191,14 @@ if (-not (Test-Path -LiteralPath $resolvedSourcePath)) {
 $zipArchives = Get-ChildItem -LiteralPath $resolvedSourcePath -Filter "*.zip" -File -ErrorAction SilentlyContinue
 
 if ($resolvedEngine -eq "GenieX") {
-  Write-Host "GenieX Engine Path: $defaultGenieXPath"
-  Write-Host "GenieX Data Dir:    $defaultGenieXDataDir"
+  Write-Host "GenieX Engine Path: $resolvedGenieXPath"
+  Write-Host "GenieX Data Dir:    $resolvedGenieXDataDir"
 
-  if (-not (Test-Path -LiteralPath $defaultGenieXDataDir)) {
-    [System.IO.Directory]::CreateDirectory($defaultGenieXDataDir) | Out-Null
+  if (-not (Test-Path -LiteralPath $resolvedGenieXDataDir)) {
+    [System.IO.Directory]::CreateDirectory($resolvedGenieXDataDir) | Out-Null
   }
 
-  $installedModels = Get-GenieXInstalledModels -GenieXPath $defaultGenieXPath -GenieXDataDir $defaultGenieXDataDir
+  $installedModels = Get-GenieXInstalledModels -GenieXPath $resolvedGenieXPath -GenieXDataDir $resolvedGenieXDataDir
 
   if ($List) {
     Write-Host "`nInstalled Models in GenieX NPU Catalog:" -ForegroundColor Cyan
@@ -194,7 +230,7 @@ if ($resolvedEngine -eq "GenieX") {
     if ($PSCmdlet.ShouldProcess($modelId, "Import model '$modelId' into GenieX")) {
       Write-Host "Importing '$modelId' from $(Split-Path -Leaf $zip.FullName)..." -ForegroundColor Cyan
       
-      $importProcess = Start-Process -FilePath $defaultGenieXPath -ArgumentList "pull", "`"$modelId`"", "--model-hub", "localfs", "--local-path", "`"$($zip.FullName)`"", "--data-dir", "`"$defaultGenieXDataDir`"", "--skip-update" -Wait -PassThru -NoNewWindow
+      $importProcess = Start-Process -FilePath $resolvedGenieXPath -ArgumentList "pull", "`"$modelId`"", "--model-hub", "localfs", "--local-path", "`"$($zip.FullName)`"", "--data-dir", "`"$resolvedGenieXDataDir`"", "--skip-update" -Wait -PassThru -NoNewWindow
       
       if ($importProcess.ExitCode -eq 0) {
         Write-Host "Successfully imported '$modelId' into GenieX." -ForegroundColor Green
@@ -207,12 +243,12 @@ if ($resolvedEngine -eq "GenieX") {
 
   Write-Host "`nSummary: $deployedCount deployed/updated, $skippedCount up to date." -ForegroundColor Green
 
-  $updatedModels = Get-GenieXInstalledModels -GenieXPath $defaultGenieXPath -GenieXDataDir $defaultGenieXDataDir
+  $updatedModels = Get-GenieXInstalledModels -GenieXPath $resolvedGenieXPath -GenieXDataDir $resolvedGenieXDataDir
   Write-Host "`nActive Models in GenieX:" -ForegroundColor Cyan
   $updatedModels | Select-Object name, @{Name="Size (GB)"; Expression={[math]::Round($_.size / 1GB, 2)}}, runtime | Format-Table -AutoSize
 } else {
   # Legacy QNN fallback
-  Write-Host "Target Storage Path: $defaultLegacyQNNPath"
+  Write-Host "Target Storage Path: $resolvedLegacyQNNPath"
   Write-Warning "Legacy QNN engine selected. In AnythingLLM v1.16.1+, GenieX is the standard NPU runtime."
 }
 
