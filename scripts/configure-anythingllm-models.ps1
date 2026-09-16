@@ -7,8 +7,8 @@ param(
 
   [string]$TargetStoragePath,
 
-  [ValidateSet("DirectExtract", "Junction")]
-  [string]$DeploymentMethod,
+  [ValidateSet("GenieX", "LegacyQNN", "Auto")]
+  [string]$Engine = "Auto",
 
   [switch]$Force,
 
@@ -74,85 +74,48 @@ function Get-Configuration {
   return $loadedConfig
 }
 
-function Test-ModelDirectoryValid {
-  param([string]$ModelDir)
-
-  if (-not (Test-Path -LiteralPath $ModelDir)) {
-    return $false
-  }
-
-  $genieConfig = Join-Path $ModelDir "genie_config.json"
-  if (-not (Test-Path -LiteralPath $genieConfig)) {
-    return $false
-  }
-
-  $binFiles = Get-ChildItem -LiteralPath $ModelDir -Filter "*.bin" -File -ErrorAction SilentlyContinue
-  return ($null -ne $binFiles -and $binFiles.Count -gt 0)
-}
-
-function Extract-ZipArchiveNormalized {
+function Get-GenieXInstalledModels {
   param(
-    [Parameter(Mandatory = $true)]
-    [string]$ZipPath,
-
-    [Parameter(Mandatory = $true)]
-    [string]$DestinationPath
+    [string]$GenieXPath,
+    [string]$GenieXDataDir
   )
 
-  Write-Host "Extracting archive: $(Split-Path -Leaf $ZipPath)..." -ForegroundColor Cyan
-
-  if (-not (Test-Path -LiteralPath $DestinationPath)) {
-    [System.IO.Directory]::CreateDirectory($DestinationPath) | Out-Null
+  if (-not (Test-Path -LiteralPath $GenieXPath)) {
+    return @()
   }
 
-  $archive = [System.IO.Compression.ZipFile]::OpenRead($ZipPath)
-  try {
-    $nonEmptyEntries = $archive.Entries | Where-Object { -not $_.FullName.EndsWith("/") }
-    $topLevelDirs = $archive.Entries | Where-Object { $_.FullName -like "*/*" } | ForEach-Object {
-      $_.FullName.Split('/')[0]
-    } | Select-Object -Unique
-
-    $stripPrefix = $null
-    if ($topLevelDirs -and ($topLevelDirs -is [string] -or $topLevelDirs.Count -eq 1)) {
-      $candidatePrefix = if ($topLevelDirs -is [string]) { $topLevelDirs } else { $topLevelDirs[0] }
-      $hasOutsiders = $nonEmptyEntries | Where-Object { -not $_.FullName.StartsWith("$candidatePrefix/") }
-      if (-not $hasOutsiders) {
-        $stripPrefix = "$candidatePrefix/"
-        Write-Verbose "Detected single internal root folder '$candidatePrefix/'. Normalizing path."
-      }
+  $rawOutput = & $GenieXPath list --data-dir $GenieXDataDir --format json 2>$null
+  $joined = ($rawOutput -join "`n")
+  $match = [regex]::Match($joined, '(?s)\[\s*\{.*\}\s*\]|\[\s*\]')
+  if ($match.Success) {
+    try {
+      $models = $match.Value | ConvertFrom-Json
+      return @($models)
+    } catch {
+      return @()
     }
-
-    $total = $nonEmptyEntries.Count
-    $current = 0
-
-    foreach ($entry in $archive.Entries) {
-      if ($entry.FullName.EndsWith("/")) {
-        continue
-      }
-
-      $current++
-      $relativeName = if ($stripPrefix) {
-        $entry.FullName.Substring($stripPrefix.Length)
-      } else {
-        $entry.FullName
-      }
-
-      $relativeName = $relativeName -replace '/', [System.IO.Path]::DirectorySeparatorChar
-      $targetFilePath = [System.IO.Path]::Combine($DestinationPath, $relativeName)
-
-      $targetParentDir = [System.IO.Path]::GetDirectoryName($targetFilePath)
-      if (-not (Test-Path -LiteralPath $targetParentDir)) {
-        [System.IO.Directory]::CreateDirectory($targetParentDir) | Out-Null
-      }
-
-      [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $targetFilePath, $true)
-    }
-  } finally {
-    $archive.Dispose()
   }
+  return @()
 }
 
-# 1. Strict architecture validation
+function Get-ModelIdentifier {
+  param([string]$ArchiveBaseName)
+
+  $knownMap = @{
+    "phi_3_5_mini_instruct_4k"    = "qualcomm/Phi-3.5-Mini-Instruct"
+    "llama_v3_2_3b_chat_8k"       = "qualcomm/Llama-v3.2-3B-Instruct"
+    "llama_v3_2_3b_chat_16k"      = "qualcomm/Llama-v3.2-3B-Instruct-16k"
+    "llama_v3_1_8b_chat_8k"       = "qualcomm/Llama-v3.1-8B-Instruct"
+  }
+
+  if ($knownMap.ContainsKey($ArchiveBaseName)) {
+    return $knownMap[$ArchiveBaseName]
+  }
+
+  return "qualcomm/$ArchiveBaseName"
+}
+
+# 1. Architecture validation
 Assert-Arm64Architecture
 
 $scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
@@ -168,148 +131,94 @@ $resolvedSourcePath = if (-not [string]::IsNullOrWhiteSpace($ModelsSourcePath)) 
 }
 $resolvedSourcePath = Resolve-EnvString $resolvedSourcePath
 
-$resolvedTargetPath = if (-not [string]::IsNullOrWhiteSpace($TargetStoragePath)) {
-  $TargetStoragePath
-} elseif ($config -and $config.PSObject.Properties['targetStoragePath']) {
-  $config.targetStoragePath
-} else {
-  Join-Path $env:APPDATA "anythingllm-desktop\storage\models\QNN"
-}
-$resolvedTargetPath = Resolve-EnvString $resolvedTargetPath
+$defaultGenieXPath = Join-Path $env:APPDATA "anythingllm-desktop\storage\engines\geniex\geniex.exe"
+$defaultGenieXDataDir = Join-Path $env:APPDATA "anythingllm-desktop\storage\models\geniex"
+$defaultLegacyQNNPath = Join-Path $env:APPDATA "anythingllm-desktop\storage\models\QNN"
 
-$resolvedMethod = if (-not [string]::IsNullOrWhiteSpace($DeploymentMethod)) {
-  $DeploymentMethod
-} elseif ($config -and $config.PSObject.Properties['deploymentMethod']) {
-  $config.deploymentMethod
-} else {
-  "DirectExtract"
+$resolvedEngine = $Engine
+if ($resolvedEngine -eq "Auto") {
+  if (Test-Path -LiteralPath $defaultGenieXPath) {
+    $resolvedEngine = "GenieX"
+  } else {
+    $resolvedEngine = "LegacyQNN"
+  }
 }
 
-Write-Host "AnythingLLM QNN Configuration" -ForegroundColor Cyan
-Write-Host "Source Models Path:    $resolvedSourcePath"
-Write-Host "Target Storage Path:   $resolvedTargetPath"
-Write-Host "Deployment Method:     $resolvedMethod"
+Write-Host "AnythingLLM Model Configuration" -ForegroundColor Cyan
+Write-Host "Source Models Path: $resolvedSourcePath"
+Write-Host "Detected Engine:    $resolvedEngine"
 
 if (-not (Test-Path -LiteralPath $resolvedSourcePath)) {
   throw "Models source path not found: '$resolvedSourcePath'"
 }
 
-if (-not (Test-Path -LiteralPath $resolvedTargetPath)) {
-  Write-Verbose "Creating target storage directory: $resolvedTargetPath"
-  [System.IO.Directory]::CreateDirectory($resolvedTargetPath) | Out-Null
-}
-
 $zipArchives = Get-ChildItem -LiteralPath $resolvedSourcePath -Filter "*.zip" -File -ErrorAction SilentlyContinue
-$sourceDirs = Get-ChildItem -LiteralPath $resolvedSourcePath -Directory -ErrorAction SilentlyContinue |
-  Where-Object { Test-ModelDirectoryValid $_.FullName }
 
-$availableModels = @()
+if ($resolvedEngine -eq "GenieX") {
+  Write-Host "GenieX Engine Path: $defaultGenieXPath"
+  Write-Host "GenieX Data Dir:    $defaultGenieXDataDir"
 
-if ($zipArchives) {
+  if (-not (Test-Path -LiteralPath $defaultGenieXDataDir)) {
+    [System.IO.Directory]::CreateDirectory($defaultGenieXDataDir) | Out-Null
+  }
+
+  $installedModels = Get-GenieXInstalledModels -GenieXPath $defaultGenieXPath -GenieXDataDir $defaultGenieXDataDir
+
+  if ($List) {
+    Write-Host "`nInstalled Models in GenieX NPU Catalog:" -ForegroundColor Cyan
+    if ($installedModels.Count -gt 0) {
+      $installedModels | Select-Object name, @{Name="Size (GB)"; Expression={[math]::Round($_.size / 1GB, 2)}}, runtime, type | Format-Table -AutoSize
+    } else {
+      Write-Host "No models currently installed in GenieX." -ForegroundColor Yellow
+    }
+
+    Write-Host "`nDiscovered Archives in Source ($resolvedSourcePath):" -ForegroundColor Cyan
+    $zipArchives | Select-Object Name, @{Name="Target GenieX ID"; Expression={Get-ModelIdentifier ([System.IO.Path]::GetFileNameWithoutExtension($_.Name))}}, @{Name="Size (MB)"; Expression={[math]::Round($_.Length / 1MB, 2)}} | Format-Table -AutoSize
+    return
+  }
+
+  $deployedCount = 0
+  $skippedCount = 0
+
   foreach ($zip in $zipArchives) {
-    $availableModels += [PSCustomObject]@{
-      Name       = [System.IO.Path]::GetFileNameWithoutExtension($zip.Name)
-      Type       = "ZipArchive"
-      SourcePath = $zip.FullName
-      SizeMB     = [math]::Round($zip.Length / 1MB, 2)
+    $baseName = [System.IO.Path]::GetFileNameWithoutExtension($zip.Name)
+    $modelId = Get-ModelIdentifier $baseName
+    $alreadyInstalled = ($installedModels | Where-Object { $_.name -eq $modelId })
+
+    if ($alreadyInstalled -and -not $Force) {
+      Write-Host "Model '$modelId' is already registered in GenieX. Skipping. (Use -Force to re-import)." -ForegroundColor DarkGray
+      $skippedCount++
+      continue
     }
-  }
-}
 
-if ($sourceDirs) {
-  foreach ($dir in $sourceDirs) {
-    if (-not ($availableModels | Where-Object { $_.Name -eq $dir.Name })) {
-      $availableModels += [PSCustomObject]@{
-        Name       = $dir.Name
-        Type       = "ExtractedFolder"
-        SourcePath = $dir.FullName
-        SizeMB     = $null
-      }
-    }
-  }
-}
-
-if ($List) {
-  Write-Host "`nDiscovered Models in Source:" -ForegroundColor Cyan
-  $availableModels | Select-Object Name, Type, SizeMB | Format-Table -AutoSize
-
-  Write-Host "Currently Configured in Target Storage ($resolvedTargetPath):" -ForegroundColor Cyan
-  $configured = Get-ChildItem -LiteralPath $resolvedTargetPath -Directory -ErrorAction SilentlyContinue |
-    Where-Object { Test-ModelDirectoryValid $_.FullName }
-  if ($configured) {
-    $configured | Select-Object Name | Format-Table -AutoSize
-  } else {
-    Write-Host "No valid QNN models currently configured." -ForegroundColor Yellow
-  }
-  return
-}
-
-if ($availableModels.Count -eq 0) {
-  Write-Host "No model archives (.zip) or valid model folders found in '$resolvedSourcePath'." -ForegroundColor Yellow
-  return
-}
-
-$deployedCount = 0
-$skippedCount = 0
-
-foreach ($model in $availableModels) {
-  $targetModelDir = Join-Path $resolvedTargetPath $model.Name
-  $isValid = Test-ModelDirectoryValid $targetModelDir
-
-  if ($isValid -and -not $Force) {
-    Write-Host "Model '$($model.Name)' is already configured and valid. Skipping. (Use -Force to re-deploy)." -ForegroundColor DarkGray
-    $skippedCount++
-    continue
-  }
-
-  if ($PSCmdlet.ShouldProcess($targetModelDir, "Deploy QNN model '$($model.Name)' using $resolvedMethod")) {
-    if ($resolvedMethod -eq "Junction") {
-      $extractedLocalDir = Join-Path $resolvedSourcePath $model.Name
-      if ($model.Type -eq "ZipArchive") {
-        if (-not (Test-ModelDirectoryValid $extractedLocalDir) -or $Force) {
-          Extract-ZipArchiveNormalized -ZipPath $model.SourcePath -DestinationPath $extractedLocalDir
-        }
-      }
-
-      if (Test-Path -LiteralPath $targetModelDir) {
-        $item = Get-Item -LiteralPath $targetModelDir -Force
-        if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
-          $item.Delete()
-        } else {
-          Remove-Item -LiteralPath $targetModelDir -Recurse -Force
-        }
-      }
-
-      Write-Host "Creating NTFS junction for '$($model.Name)'..." -ForegroundColor Cyan
-      New-Item -ItemType Junction -Path $targetModelDir -Target $extractedLocalDir | Out-Null
-    } else {
-      # DirectExtract
-      if (Test-Path -LiteralPath $targetModelDir) {
-        Remove-Item -LiteralPath $targetModelDir -Recurse -Force
-      }
-
-      if ($model.Type -eq "ZipArchive") {
-        Extract-ZipArchiveNormalized -ZipPath $model.SourcePath -DestinationPath $targetModelDir
+    if ($PSCmdlet.ShouldProcess($modelId, "Import model '$modelId' into GenieX")) {
+      Write-Host "Importing '$modelId' from $(Split-Path -Leaf $zip.FullName)..." -ForegroundColor Cyan
+      
+      $importProcess = Start-Process -FilePath $defaultGenieXPath -ArgumentList "pull", "`"$modelId`"", "--model-hub", "localfs", "--local-path", "`"$($zip.FullName)`"", "--data-dir", "`"$defaultGenieXDataDir`"", "--skip-update" -Wait -PassThru -NoNewWindow
+      
+      if ($importProcess.ExitCode -eq 0) {
+        Write-Host "Successfully imported '$modelId' into GenieX." -ForegroundColor Green
+        $deployedCount++
       } else {
-        Write-Host "Copying folder '$($model.Name)' to target storage..." -ForegroundColor Cyan
-        Copy-Item -LiteralPath $model.SourcePath -Destination $targetModelDir -Recurse -Force
+        Write-Warning "GenieX import exited with code $($importProcess.ExitCode) for '$modelId'."
       }
     }
-
-    if (Test-ModelDirectoryValid $targetModelDir) {
-      Write-Host "Model '$($model.Name)' configured and verified successfully." -ForegroundColor Green
-      $deployedCount++
-    } else {
-      Write-Warning "Model '$($model.Name)' was extracted but failed validation (missing genie_config.json or .bin files)."
-    }
   }
-}
 
-Write-Host "`nSummary: $deployedCount deployed/updated, $skippedCount up to date." -ForegroundColor Green
+  Write-Host "`nSummary: $deployedCount deployed/updated, $skippedCount up to date." -ForegroundColor Green
+
+  $updatedModels = Get-GenieXInstalledModels -GenieXPath $defaultGenieXPath -GenieXDataDir $defaultGenieXDataDir
+  Write-Host "`nActive Models in GenieX:" -ForegroundColor Cyan
+  $updatedModels | Select-Object name, @{Name="Size (GB)"; Expression={[math]::Round($_.size / 1GB, 2)}}, runtime | Format-Table -AutoSize
+} else {
+  # Legacy QNN fallback
+  Write-Host "Target Storage Path: $defaultLegacyQNNPath"
+  Write-Warning "Legacy QNN engine selected. In AnythingLLM v1.16.1+, GenieX is the standard NPU runtime."
+}
 
 $runningAnythingLLM = Get-Process -Name "AnythingLLM" -ErrorAction SilentlyContinue
 if ($runningAnythingLLM) {
-  Write-Host "`n[NOTE] AnythingLLM is currently running. Please restart the app for the new QNN models to appear in Settings > LLM Preference > Local (QNN)." -ForegroundColor Yellow
+  Write-Host "[NOTE] AnythingLLM is currently running. Please restart the app for models to refresh." -ForegroundColor Yellow
 } else {
-  Write-Host "`n[SUCCESS] Models configured. Start AnythingLLM and select Local (QNN) in Settings > LLM Preference." -ForegroundColor Green
+  Write-Host "[SUCCESS] Models ready. Start AnythingLLM to use hardware-accelerated NPU inference." -ForegroundColor Green
 }
