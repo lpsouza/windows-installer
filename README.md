@@ -110,6 +110,8 @@ This guide lists all applications available for installation through `.config/co
 | **k9s** | `Derailed.k9s` | `winget` | Kubernetes CLI management UI |
 | **Google Antigravity** | `Google.Antigravity` | `winget` | Antigravity developer tools |
 | **Google Antigravity CLI** | `Google.AntigravityCLI` | `winget` | Antigravity command line interface |
+| **NVM for Windows** | `CoreyButler.NVMforWindows` | `winget` | Node.js version manager for Windows |
+| **Python 3.12** | `Python.Python.3.12` | `winget` | Python programming language environment |
 
 ### System Utilities
 

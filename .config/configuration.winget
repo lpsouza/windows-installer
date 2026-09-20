@@ -164,6 +164,22 @@ properties:
 
     - resource: Microsoft.WinGet.DSC/WinGetPackage
       directives:
+        description: Install NVM for Windows
+        securityContext: elevated
+      settings:
+        id: CoreyButler.NVMforWindows
+        source: winget
+
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      directives:
+        description: Install Python 3.12
+        securityContext: elevated
+      settings:
+        id: Python.Python.3.12
+        source: winget
+
+    - resource: Microsoft.WinGet.DSC/WinGetPackage
+      directives:
         description: Install Intelligent Terminal
         securityContext: elevated
       settings:
