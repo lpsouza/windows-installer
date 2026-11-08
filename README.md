@@ -14,7 +14,6 @@ This repository contains PowerShell scripts and WinGet configurations to automat
 - `scripts/apply-winget-configuration.ps1`: Validates/installs `Microsoft.WinGet.DSC` and applies WinGet configuration with support for package filtering and interactive selection.
 - `scripts/enable-remote-desktop.ps1`: Enables Remote Desktop with Network Level Authentication (NLA) and configures the inbound firewall rule.
 - `scripts/windows-firewall.ps1`: Resets firewall rules, enforces default inbound blocking, and configures required inbound rules.
-- `scripts/install-anythingllm.ps1`: Downloads, installs, and updates AnythingLLM Desktop with architecture awareness (ARM64 vs x64).
 - `.config/configuration.winget`: WinGet Configuration file containing declarative package definitions.
 
 ## How to Use
@@ -155,21 +154,3 @@ The `scripts/windows-firewall.ps1` script hardens the network layer:
 - Resets firewall policies to factory defaults using `netsh advfirewall reset`.
 - Enforces **Default Inbound Block** (`DefaultInboundAction = Block`) and **Default Outbound Allow** across Domain, Public, and Private profiles.
 - Creates explicit and idempotent inbound rules for **mDNS** (`5353/UDP`) and **Wireless Display** (`WUDFHost.exe`) restricted to the Private profile.
-
-### AnythingLLM Desktop Setup
-
-The `scripts/install-anythingllm.ps1` script detects system architecture (`Arm64` vs `x64`), checks the installed version against GitHub releases, and performs a clean silent installation or in-place upgrade. It requires `curl` (available in Windows or via WinGet `cURL.cURL` / `Microsoft.Coreutils`) for downloads.
-
-```powershell
-# Check for updates without installing
-.\scripts\install-anythingllm.ps1 -CheckOnly
-
-# Install or upgrade to the latest version
-.\scripts\install-anythingllm.ps1
-
-# Force reinstallation even if already up to date
-.\scripts\install-anythingllm.ps1 -Force
-```
-
-> [!NOTE]
-> In AnythingLLM v1.16+, Qualcomm GenieX is the official native NPU execution runtime on Windows ARM64 (Snapdragon X Elite). AI models and NPU execution are managed natively with one click inside the AnythingLLM user interface, or directly via the bundled GenieX CLI (`%APPDATA%\anythingllm-desktop\storage\engines\geniex\geniex.exe`).
