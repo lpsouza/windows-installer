@@ -96,54 +96,52 @@ By default, `apply-winget-configuration.ps1` blocks execution if PowerShell runs
 
 This guide lists all applications available for installation through `.config/configuration.winget`.
 
-> **ARM64 Note:** On Windows on ARM (Snapdragon), WinGet resolves native ARM64 builds automatically when available. `Flameshot.Flameshot`, `Microsoft.Sysinternals.RDCMan`, `CoreyButler.NVMforWindows`, and `Logitech.OptionsPlus` currently use x64/unified installers. If an app was previously installed as x86/x64, uninstall it before re-running the configuration so WinGet installs the ARM64 package.
-
 ### Core & Shell Tools
 
-| Application | Package ID | Source | Description |
-| :--- | :--- | :--- | :--- |
-| **PowerShell 7** | `Microsoft.PowerShell` | `winget` | Modern cross-platform PowerShell shell |
-| **Intelligent Terminal** | `Microsoft.IntelligentTerminal` | `winget` | Windows Terminal with intelligent enhancements |
-| **Starship** | `Starship.Starship` | `winget` | Fast, customizable cross-shell prompt |
-| **gsudo** | `gerardog.gsudo` | `winget` | Sudo-like elevation tool for Windows |
-| **Coreutils** | `Microsoft.Coreutils` | `winget` | Standard GNU core utilities |
+| Application | Package ID | Source | Architectures | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| **PowerShell 7** | `Microsoft.PowerShell` | `winget` | `x64, ARM64` | Modern cross-platform PowerShell shell |
+| **Intelligent Terminal** | `Microsoft.IntelligentTerminal` | `winget` | `x64, ARM64` | Windows Terminal with intelligent enhancements |
+| **Starship** | `Starship.Starship` | `winget` | `x64, ARM64` | Fast, customizable cross-shell prompt |
+| **gsudo** | `gerardog.gsudo` | `winget` | `x64, ARM64` | Sudo-like elevation tool for Windows |
+| **Coreutils** | `Microsoft.Coreutils` | `winget` | `x64, ARM64` | Standard GNU core utilities |
 
 ### Development & DevOps
 
-| Application | Package ID | Source | Description |
-| :--- | :--- | :--- | :--- |
-| **Git** | `Git.Git` | `winget` | Distributed version control system |
-| **Visual Studio Code** | `Microsoft.VisualStudioCode` | `winget` | Extensible code editor |
-| **Docker Desktop** | `Docker.DockerDesktop` | `winget` | Container runtime and development environment |
-| **Helm** | `Helm.Helm` | `winget` | The Kubernetes Package Manager |
-| **k9s** | `Derailed.k9s` | `winget` | Kubernetes CLI management UI |
-| **Google Antigravity** | `Google.Antigravity` | `winget` | Antigravity developer tools |
-| **Google Antigravity CLI** | `Google.AntigravityCLI` | `winget` | Antigravity command line interface |
-| **NVM for Windows** | `CoreyButler.NVMforWindows` | `winget` | Node.js version manager for Windows |
-| **Python 3.12** | `Python.Python.3.12` | `winget` | Python programming language environment |
+| Application | Package ID | Source | Architectures | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| **Git** | `Git.Git` | `winget` | `x64, ARM64` | Distributed version control system |
+| **Visual Studio Code** | `Microsoft.VisualStudioCode` | `winget` | `x64, ARM64` | Extensible code editor |
+| **Docker Desktop** | `Docker.DockerDesktop` | `winget` | `x64, ARM64` | Container runtime and development environment |
+| **Helm** | `Helm.Helm` | `winget` | `x64, ARM64` | The Kubernetes Package Manager |
+| **k9s** | `Derailed.k9s` | `winget` | `x64, ARM64` | Kubernetes CLI management UI |
+| **Google Antigravity** | `Google.Antigravity` | `winget` | `x64, ARM64` | Antigravity developer tools |
+| **Google Antigravity CLI** | `Google.AntigravityCLI` | `winget` | `x64, ARM64` | Antigravity command line interface |
+| **NVM for Windows** | `CoreyButler.NVMforWindows` | `winget` | `x64 (emulated on ARM64)` | Node.js version manager for Windows |
+| **Python 3.12** | `Python.Python.3.12` | `winget` | `x64, ARM64` | Python programming language environment |
 
 ### System Utilities
 
-| Application | Package ID | Source | Description |
-| :--- | :--- | :--- | :--- |
-| **PowerToys** | `Microsoft.PowerToys` | `winget` | Windows system utilities for power users |
-| **7-Zip** | `7zip.7zip` | `winget` | File archiver with high compression ratio |
-| **Sysinternals Suite** | `Microsoft.Sysinternals.Suite` | `winget` | Complete suite of troubleshooting utilities |
-| **RDCMan** | `Microsoft.Sysinternals.RDCMan` | `winget` | Remote Desktop Connection Manager |
-| **Flameshot** | `Flameshot.Flameshot` | `winget` | Powerful screenshot and annotation tool |
-| **Logi Options+** | `Logitech.OptionsPlus` | `winget` | Logitech device configuration app |
-| **Rufus** | `Rufus.Rufus` | `winget` | Format and create bootable USB flash drives |
+| Application | Package ID | Source | Architectures | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| **PowerToys** | `Microsoft.PowerToys` | `winget` | `x64, ARM64` | Windows system utilities for power users |
+| **7-Zip** | `7zip.7zip` | `winget` | `x64, ARM64` | File archiver with high compression ratio |
+| **Sysinternals Suite** | `Microsoft.Sysinternals.Suite` | `winget` | `x64, ARM64` | Complete suite of troubleshooting utilities |
+| **RDCMan** | `Microsoft.Sysinternals.RDCMan` | `winget` | `x64 (emulated on ARM64)` | Remote Desktop Connection Manager |
+| **Flameshot** | `Flameshot.Flameshot` | `winget` | `x64 (emulated on ARM64)` | Powerful screenshot and annotation tool |
+| **Logi Options+** | `Logitech.OptionsPlus` | `winget` | `x64 (unified installer)` | Logitech device configuration app |
+| **Rufus** | `Rufus.Rufus` | `winget` | `x64, ARM64` | Format and create bootable USB flash drives |
 
 ### Productivity & Networking
 
-| Application | Package ID | Source | Description |
-| :--- | :--- | :--- | :--- |
-| **Google Chrome** | `Google.Chrome` | `winget` | Fast and secure web browser |
-| **Google Drive** | `Google.GoogleDrive` | `winget` | Cloud file storage and synchronization |
-| **Tailscale** | `Tailscale.Tailscale` | `winget` | Zero-config Mesh VPN based on WireGuard |
-| **Obsidian** | `Obsidian.Obsidian` | `winget` | Knowledge base and Markdown note-taking app |
-| **1Password** | `AgileBits.1Password` | `winget` | Password manager and credential vault |
-| **Todoist** | `9MWF2DWS5Z9N` | `msstore` | Task manager, planner, and calendar |
+| Application | Package ID | Source | Architectures | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| **Google Chrome** | `Google.Chrome` | `winget` | `x64, ARM64` | Fast and secure web browser |
+| **Google Drive** | `Google.GoogleDrive` | `winget` | `x64, ARM64` | Cloud file storage and synchronization |
+| **Tailscale** | `Tailscale.Tailscale` | `winget` | `x64, ARM64` | Zero-config Mesh VPN based on WireGuard |
+| **Obsidian** | `Obsidian.Obsidian` | `winget` | `x64, ARM64` | Knowledge base and Markdown note-taking app |
+| **1Password** | `AgileBits.1Password` | `winget` | `x64, ARM64` | Password manager and credential vault |
+| **Todoist** | `9MWF2DWS5Z9N` | `msstore` | `Multi-arch (MS Store)` | Task manager, planner, and calendar |
 
 ---
 
