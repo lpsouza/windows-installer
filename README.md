@@ -6,7 +6,7 @@ This repository contains PowerShell scripts and WinGet configurations to automat
 
 - **Windows 10 / 11** or **Windows Server 2022+**
 - **Windows Package Manager (`winget`)** (pre-installed via App Installer from Microsoft Store)
-- **PowerShell 5.1+ or PowerShell 7+**
+- **PowerShell 5.1+ or PowerShell 7+** (native process architecture matching the OS, e.g., ARM64 on Snapdragon)
 - **Administrator privileges**
 
 ## Structure
@@ -82,11 +82,21 @@ List all applications declared in `.config/configuration.winget`:
 .\scripts\apply-winget-configuration.ps1 -InstallModuleForAllUsers
 ```
 
+#### Optional: allow emulated PowerShell process
+
+By default, `apply-winget-configuration.ps1` blocks execution if PowerShell runs emulated (e.g., x86/x64 on ARM64) to prevent installers from resolving the wrong architecture:
+
+```powershell
+.\scripts\apply-winget-configuration.ps1 -AllowEmulatedProcess
+```
+
 ---
 
 ## Applications Installation Guide
 
 This guide lists all applications available for installation through `.config/configuration.winget`.
+
+> **ARM64 Note:** On Windows on ARM (Snapdragon), WinGet resolves native ARM64 builds automatically when available. `Flameshot.Flameshot`, `Microsoft.Sysinternals.RDCMan`, `CoreyButler.NVMforWindows`, and `Logitech.OptionsPlus` currently use x64/unified installers. If an app was previously installed as x86/x64, uninstall it before re-running the configuration so WinGet installs the ARM64 package.
 
 ### Core & Shell Tools
 

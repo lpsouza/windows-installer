@@ -14,7 +14,9 @@ param(
   [Parameter(ParameterSetName = "List")]
   [switch]$List,
 
-  [switch]$InstallModuleForAllUsers
+  [switch]$InstallModuleForAllUsers,
+
+  [switch]$AllowEmulatedProcess
 )
 
 Set-StrictMode -Version Latest
@@ -32,6 +34,41 @@ function Test-CommandExists {
   )
 
   return $null -ne (Get-Command -Name $Name -ErrorAction SilentlyContinue)
+}
+
+function Assert-NativeArchitecture {
+  param(
+    [switch]$AllowEmulated
+  )
+
+  $osArch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+  $procArch = [System.Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString()
+
+  if ($procArch -ne $osArch) {
+    $msg = "PowerShell process is running emulated ($procArch) on a $osArch OS. Run from a native $osArch PowerShell session so installers resolve the correct architecture."
+    if (-not $AllowEmulated) {
+      throw $msg
+    }
+    Write-Warning $msg
+  } else {
+    Write-Host "Detected OS architecture: $osArch (native process)." -ForegroundColor Cyan
+  }
+
+  $wingetSettingsPath = Join-Path $env:LOCALAPPDATA "Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\settings.json"
+  if (Test-Path -Path $wingetSettingsPath -ErrorAction SilentlyContinue) {
+    try {
+      $settings = Get-Content -Path $wingetSettingsPath -Raw -Encoding utf8 | ConvertFrom-Json -ErrorAction Stop
+      $archPrefs = $settings.installBehavior.preferences.architectures
+      if ($null -ne $archPrefs -and $archPrefs.Count -gt 0) {
+        $expectedArch = $osArch.ToLowerInvariant()
+        if ($archPrefs[0].ToLowerInvariant() -ne $expectedArch) {
+          Write-Warning "WinGet settings.json prioritizes architecture '$($archPrefs[0])' instead of '$expectedArch'. Review '$wingetSettingsPath'."
+        }
+      }
+    } catch {
+      Write-Warning "Could not parse WinGet settings at '$wingetSettingsPath': $_"
+    }
+  }
 }
 
 function Get-WinGetConfigurationPackages {
@@ -185,26 +222,48 @@ if ($Interactive) {
   }
 }
 
-$module = Get-Module -ListAvailable -Name "Microsoft.WinGet.DSC" | Sort-Object Version -Descending | Select-Object -First 1
-if ($null -eq $module) {
-  Write-Host "Microsoft.WinGet.DSC is not installed. Installing now..."
+function Initialize-WinGetDscModule {
+  param(
+    [switch]$AllUsers
+  )
 
+  $moduleName = "Microsoft.WinGet.DSC"
+  $scope = if ($AllUsers) { "AllUsers" } else { "CurrentUser" }
   $installParams = @{
-    Name         = "Microsoft.WinGet.DSC"
+    Name         = $moduleName
+    Scope        = $scope
     Force        = $true
     AllowClobber = $true
   }
 
-  if ($InstallModuleForAllUsers) {
-    $installParams["Scope"] = "AllUsers"
-  } else {
-    $installParams["Scope"] = "CurrentUser"
+  $installed = Get-Module -ListAvailable -Name $moduleName | Sort-Object Version -Descending | Select-Object -First 1
+  if ($null -eq $installed) {
+    Write-Host "$moduleName is not installed. Installing latest version..."
+    Install-Module @installParams
+    return
   }
 
-  Install-Module @installParams
-} else {
-  Write-Host "Microsoft.WinGet.DSC already installed (version $($module.Version))."
+  Write-Host "$moduleName installed (version $($installed.Version)). Checking for updates..."
+  try {
+    $latest = Find-Module -Name $moduleName -ErrorAction Stop
+    if ([version]$latest.Version -gt [version]$installed.Version) {
+      Write-Host "Updating $moduleName from $($installed.Version) to $($latest.Version)..." -ForegroundColor Cyan
+      try {
+        Update-Module -Name $moduleName -Force -ErrorAction Stop
+      } catch {
+        Install-Module @installParams
+      }
+    } else {
+      Write-Host "$moduleName is up to date (version $($installed.Version))."
+    }
+  } catch {
+    Write-Warning "Could not check PSGallery for $moduleName updates: $_"
+  }
 }
+
+Assert-NativeArchitecture -AllowEmulated:$AllowEmulatedProcess
+
+Initialize-WinGetDscModule -AllUsers:$InstallModuleForAllUsers
 
 $targetConfigPath = $resolvedConfigurationPath
 $tempConfigFile = $null
